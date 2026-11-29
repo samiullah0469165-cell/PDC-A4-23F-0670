@@ -121,7 +121,7 @@ def _core_markers(ax):
     for p, text in ((PHYSICAL_CORES, "2 physical cores"), (HW_THREADS, "4 hw threads")):
         ax.axvline(p, color=REFERENCE, linewidth=0.8, linestyle=":", zorder=1)
         ax.annotate(text, xy=(p, 1.0), xycoords=("data", "axes fraction"),
-                    xytext=(3, -3), textcoords="offset points", rotation=90,
+                    xytext=(4, -4), textcoords="offset points",
                     va="top", ha="left", fontsize=8, color=TEXT_MUTED)
 
 
@@ -168,7 +168,8 @@ def plot_efficiency(ax, df):
                label=f"E = {TARGET_EFFICIENCY} target", zorder=2)
     ends = _draw_lines(ax, df, "efficiency")
     _core_markers(ax)
-    ax.set_ylim(0, max(1.15, df.efficiency.max() * 1.08))
+    # Headroom above E = 1 keeps the core labels at the top clear of the data.
+    ax.set_ylim(0, max(1.3, df.efficiency.max() * 1.18))
     ax.set_ylabel("Efficiency E = S / p (fraction, 1 = ideal)")
     ax.set_title("(iii) Efficiency vs. p")
     _legend_below(ax)
