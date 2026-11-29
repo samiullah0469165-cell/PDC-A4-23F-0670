@@ -14,8 +14,13 @@ Timing notes:
     and reused for every n and run. T_P therefore includes task dispatch,
     pickling, the parallel compute and collecting results, but not the
     one-off process start-up (about 50-400 ms here).
-  * Each configuration gets one untimed warm-up call first, so imports,
-    page faults and the pool's first task don't land in run 1.
+  * Each pool gets one untimed warm-up call first, so imports, page faults
+    and the pool's first task don't land in a timed run.
+  * Runs are interleaved round-robin: round r runs every configuration
+    once (serial for all n, then each p for all n) before round r+1 starts.
+    On a laptop with background load, a burst of other activity then
+    affects different configurations in different rounds instead of all 5
+    repetitions of one configuration, and the median filters it out.
 """
 
 import csv
@@ -53,28 +58,29 @@ def _report(workload, n, p, times, pi):
 def run_timings(out_csv=RAW_CSV, ns=NS, ps=PS, runs=RUNS, seed=DEFAULT_SEED):
     """Run every timing experiment and write out_csv. Returns the rows."""
     rows = []
+    times = {}  # (workload, n, p) -> list of run times
+    last_pi = {}
 
-    print(f"Serial baseline (T_S), {runs} runs each:")
     serial_pi(WARMUP_N, seed)
-    for n in ns:
-        times = []
-        for run in range(1, runs + 1):
+    for run in range(1, runs + 1):
+        print(f"Round {run}/{runs} ...", flush=True)
+        for n in ns:
             pi, dt = _time_call(serial_pi, n, seed)
-            times.append(dt)
             rows.append([WORKLOAD_SERIAL, n, 1, run, dt])
-        _report(WORKLOAD_SERIAL, n, 1, times, pi)
-
-    print(f"Parallel (T_P, multiprocessing.Pool), {runs} runs each:")
-    for p in ps:
-        with make_pool(p) as pool:
-            parallel_pi(WARMUP_N, p, seed, pool=pool)
-            for n in ns:
-                times = []
-                for run in range(1, runs + 1):
+            times.setdefault((WORKLOAD_SERIAL, n, 1), []).append(dt)
+            last_pi[(WORKLOAD_SERIAL, n, 1)] = pi
+        for p in ps:
+            with make_pool(p) as pool:
+                parallel_pi(WARMUP_N, p, seed, pool=pool)
+                for n in ns:
                     pi, dt = _time_call(parallel_pi, n, p, seed, pool=pool)
-                    times.append(dt)
                     rows.append([WORKLOAD_PARALLEL, n, p, run, dt])
-                _report(WORKLOAD_PARALLEL, n, p, times, pi)
+                    times.setdefault((WORKLOAD_PARALLEL, n, p), []).append(dt)
+                    last_pi[(WORKLOAD_PARALLEL, n, p)] = pi
+
+    print(f"\nPer-configuration summary ({runs} runs each):")
+    for key, ts in times.items():
+        _report(*key, ts, last_pi[key])
 
     out_csv = Path(out_csv)
     out_csv.parent.mkdir(parents=True, exist_ok=True)
