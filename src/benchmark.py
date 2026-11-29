@@ -14,8 +14,9 @@ Timing notes:
     and reused for every n and run. T_P therefore includes task dispatch,
     pickling, the parallel compute and collecting results, but not the
     one-off process start-up (about 50-400 ms here).
-  * Each pool gets one untimed warm-up call first, so imports, page faults
-    and the pool's first task don't land in a timed run.
+  * Each pool, and the serial baseline in each round, gets one untimed
+    warm-up call first, so imports, page faults and cold caches don't land
+    in a timed run.
   * Runs are interleaved round-robin: round r runs every configuration
     once (serial for all n, then each p for all n) before round r+1 starts.
     On a laptop with background load, a burst of other activity then
@@ -61,9 +62,12 @@ def run_timings(out_csv=RAW_CSV, ns=NS, ps=PS, runs=RUNS, seed=DEFAULT_SEED):
     times = {}  # (workload, n, p) -> list of run times
     last_pi = {}
 
-    serial_pi(WARMUP_N, seed)
     for run in range(1, runs + 1):
         print(f"Round {run}/{runs} ...", flush=True)
+        # Untimed warm-up at the start of every round: the first serial run
+        # otherwise follows the previous round's pool shutdown, starting
+        # with cold caches.
+        serial_pi(WARMUP_N, seed)
         for n in ns:
             pi, dt = _time_call(serial_pi, n, seed)
             rows.append([WORKLOAD_SERIAL, n, 1, run, dt])
