@@ -1,0 +1,102 @@
+"""Timing harness for Part A: serial vs parallel Monte Carlo pi.
+
+For every problem size n it runs the serial baseline (T_S) RUNS times. For
+every (n, p) pair it runs the parallel version (T_P) RUNS times. Each run is
+written to results/raw_timings.csv with columns
+    workload, n, p, run, time_sec
+where workload is "serial" (always p = 1) or "parallel". Metrics later use
+the median of the RUNS repetitions, which is also printed here.
+
+Timing notes:
+  * time.perf_counter() (monotonic, high resolution) wraps only the pi
+    computation.
+  * One warm pool of p workers is created per p, outside the timed region,
+    and reused for every n and run. T_P therefore includes task dispatch,
+    pickling, the parallel compute and collecting results, but not the
+    one-off process start-up (about 50-400 ms here).
+  * Each configuration gets one untimed warm-up call first, so imports,
+    page faults and the pool's first task don't land in run 1.
+"""
+
+import csv
+import math
+import statistics
+import time
+from pathlib import Path
+
+from montecarlo import DEFAULT_SEED, make_pool, parallel_pi, serial_pi
+
+WORKLOAD_SERIAL = "serial"
+WORKLOAD_PARALLEL = "parallel"
+NS = [10**6, 10**7, 10**8]
+PS = [1, 2, 4, 8]
+RUNS = 5
+WARMUP_N = 10**5
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+RAW_CSV = REPO_ROOT / "results" / "raw_timings.csv"
+FIELDS = ["workload", "n", "p", "run", "time_sec"]
+
+
+def _time_call(fn, *args, **kwargs):
+    t0 = time.perf_counter()
+    result = fn(*args, **kwargs)
+    return result, time.perf_counter() - t0
+
+
+def _report(workload, n, p, times, pi):
+    print(f"  {workload:<8s} n={n:<10,d} p={p}  median={statistics.median(times):8.4f} s"
+          f"  (min {min(times):.4f}, max {max(times):.4f})  pi={pi:.6f}"
+          f"  |err|={abs(pi - math.pi):.1e}", flush=True)
+
+
+def run_timings(out_csv=RAW_CSV, ns=NS, ps=PS, runs=RUNS, seed=DEFAULT_SEED):
+    """Run every timing experiment and write out_csv. Returns the rows."""
+    rows = []
+
+    print(f"Serial baseline (T_S), {runs} runs each:")
+    serial_pi(WARMUP_N, seed)
+    for n in ns:
+        times = []
+        for run in range(1, runs + 1):
+            pi, dt = _time_call(serial_pi, n, seed)
+            times.append(dt)
+            rows.append([WORKLOAD_SERIAL, n, 1, run, dt])
+        _report(WORKLOAD_SERIAL, n, 1, times, pi)
+
+    print(f"Parallel (T_P, multiprocessing.Pool), {runs} runs each:")
+    for p in ps:
+        with make_pool(p) as pool:
+            parallel_pi(WARMUP_N, p, seed, pool=pool)
+            for n in ns:
+                times = []
+                for run in range(1, runs + 1):
+                    pi, dt = _time_call(parallel_pi, n, p, seed, pool=pool)
+                    times.append(dt)
+                    rows.append([WORKLOAD_PARALLEL, n, p, run, dt])
+                _report(WORKLOAD_PARALLEL, n, p, times, pi)
+
+    out_csv = Path(out_csv)
+    out_csv.parent.mkdir(parents=True, exist_ok=True)
+    with out_csv.open("w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(FIELDS)
+        for workload, n, p, run, dt in rows:
+            writer.writerow([workload, n, p, run, f"{dt:.6f}"])
+    shown = out_csv.resolve()
+    if shown.is_relative_to(REPO_ROOT):
+        shown = shown.relative_to(REPO_ROOT)
+    print(f"Wrote {len(rows)} rows to {shown}")
+    return rows
+
+
+def print_median_table(rows):
+    """Print the median time for each (workload, n, p)."""
+    groups = {}
+    for workload, n, p, _run, dt in rows:
+        groups.setdefault((workload, n, p), []).append(dt)
+    print()
+    print(f"{'workload':<10}{'n':>13}{'p':>4}{'median time (s)':>18}")
+    print("-" * 45)
+    for (workload, n, p), times in sorted(groups.items(), key=lambda kv: (kv[0][1], kv[0][0] != WORKLOAD_SERIAL, kv[0][2])):
+        print(f"{workload:<10}{n:>13,d}{p:>4}{statistics.median(times):>18.4f}")
