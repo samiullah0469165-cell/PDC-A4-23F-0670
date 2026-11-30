@@ -50,7 +50,7 @@ sets the scalability limits discussed in the analysis.
 
 ## How to install and run
 
-Requires Python 3.10+ on Linux, WSL2 or macOS.
+Requires Python 3.12+ (numpy 2.5 needs it; tested with 3.14.4) on Linux, WSL2 or macOS.
 
 ```bash
 git clone https://github.com/samiullah0469165-cell/PDC-A4-23F-0670.git
