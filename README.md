@@ -165,3 +165,66 @@ Bonus: problem size needed to keep E >= 0.6 as p doubles
 #### (v) Dashboard
 
 ![Dashboard with all four plots as subplots](figures/dashboard.png)
+
+## Analysis
+
+**Serial baseline and overhead sources.** The serial kernel costs about
+10 ns per sample (a = 9.97 × 10⁻⁹ s), so T_S grows linearly from 10.8 ms
+(n = 10⁶) to 0.896 s (n = 10⁸). With one worker, the parallel version
+matches it closely: S = 0.98, 1.02 and 0.96. The pool machinery therefore
+adds only about 5 % at n = 10⁸ (T_o = 0.041 s). Process start-up, which is
+the largest overhead (50–400 ms per pool on this machine), is deliberately
+excluded from T_P: the pool is created once per p, outside the timed region,
+and reused. If it were included, every n = 10⁶ run would be dominated by
+process creation. The overheads that remain in T_P are distributing tasks
+(pickling each (n_i, seed) pair and sending it through a pipe), waking the
+workers, collecting the p results, and hardware contention once workers
+share cores. Because Turbo Boost runs a single busy core faster than two,
+the parallel runs may also execute at a lower clock than T_S was measured
+at.
+
+**Efficiency trends across n.** Efficiency falls as p grows for every n, and
+is higher for larger problems. At n = 10⁶ the 11 ms of work is so small that
+fixed per-task costs dominate: adding workers only slows the program down
+(S = 0.94, 0.85 and 0.69 for p = 2, 4 and 8), and T_o grows from 12 ms to
+114 ms. At n = 10⁷ and 10⁸ the fixed costs are amortized, and p = 2 reaches
+E = 0.85 and 0.72. Cost C = p·T_P rises steeply with p (0.94 s to 4.61 s at
+n = 10⁸), so the program is cost-optimal only up to p = 2.
+
+**Scalability limit at p = 4 and p = 8.** The CPU has 2 physical cores.
+Going from p = 2 to p = 4 adds only Hyper-Threading siblings, which share
+each core's execution units and caches. The vectorized kernel is
+floating-point-bound, so the extra threads mainly fill idle pipeline slots:
+speedup at n = 10⁸ rises only from 1.44 to 1.75 (E drops to 0.44). At p = 8,
+eight processes compete for four hardware threads, and the OS time-slices
+them. Context switches and cache pollution then reduce speedup to 1.55
+(E = 0.19). The speedup curve flattens near 2 regardless of n: the hardware
+ceiling, not the algorithm, limits scaling.
+
+**What the speedup curve and serial fraction say.** Algorithmically, the
+program is almost entirely parallel: the only serial steps are splitting n
+and summing p integers, which take microseconds. Yet the Karp–Flatt serial
+fraction at n = 10⁸ is 0.39, 0.43 and 0.59 for p = 2, 4 and 8. Under Amdahl's
+law a true serial fraction is constant. Here f grows with p, which shows
+that the limit comes from overhead that increases with p (shared cores,
+oversubscription, coordination) rather than from inherently serial code.
+Read as an Amdahl fraction, f ≈ 0.4 caps speedup at 1/f ≈ 2.5, close to the
+two-core ceiling observed. The lowest value, f = 0.17 at n = 10⁷ and p = 2,
+is the best estimate of the program's effective parallel fraction (≈ 0.83)
+on this hardware.
+
+**Isoefficiency estimate (bonus).** Modeling T_S = a·n and
+T_o = c_p + d_p·n, E ≥ 0.6 holds when n ≥ c_p / (⅔·a − d_p). For p = 2 this
+gives n ≈ 2.2 × 10⁶, which matches the measurements (E = 0.47 at 10⁶,
+0.85 at 10⁷). For p = 4 and p = 8 the per-sample overhead d_p is as large as or larger than
+the useful work itself. The asymptotic efficiency is then only 0.48 and
+0.22, so **no problem size** keeps E ≥ 0.6 when p doubles beyond 2. Growing
+n cannot compensate for missing cores. On a machine with ≥ 8 physical
+cores, d_p would be small, and the required n would grow roughly in
+proportion to the fixed overhead c_p, i.e. with p.
+
+*Measurement note:* timings on a laptop under WSL2 vary from run to run
+(individual runs occasionally take 1.5–2× the median). The 5-run median,
+round-robin interleaving of configurations and an untimed warm-up per
+round keep the reported values stable. Trends visible only at n = 10⁶ are
+the least reliable.
