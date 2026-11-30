@@ -37,7 +37,9 @@ WORKLOAD_PARALLEL = "parallel"
 NS = [10**6, 10**7, 10**8]
 PS = [1, 2, 4, 8]
 RUNS = 5
-WARMUP_N = 10**5
+# About 0.2 s of work: long enough for the CPU to reach full clock speed
+# before a timed run. A tiny warm-up left the first large run ~2.5x slow.
+WARMUP_N = 2 * 10**7
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RAW_CSV = REPO_ROOT / "results" / "raw_timings.csv"

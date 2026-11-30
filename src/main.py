@@ -20,8 +20,9 @@ import platform
 import time
 
 import benchmark
-import metrics
-import plot
+
+# metrics and plot (pandas, matplotlib) are imported only after timing
+# finishes, so the timed serial runs happen in a lean main process.
 
 
 def main():
@@ -42,6 +43,9 @@ def main():
         print(f"n = {benchmark.NS}, p = {benchmark.PS}, {benchmark.RUNS} runs each")
         rows = benchmark.run_timings()
         benchmark.print_median_table(rows)
+
+    import metrics
+    import plot
 
     print("\n=== Part B: metrics ===")
     metrics.run()
