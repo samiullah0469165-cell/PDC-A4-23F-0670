@@ -95,3 +95,73 @@ PDC-A4-23F-0670/
 ├── requirements.txt
 └── .gitignore
 ```
+
+## Results
+
+Median of 5 runs per configuration, from the final run of
+`python src/main.py` on an idle machine. T_S is the serial median for the
+same n. The raw runs are in [`results/raw_timings.csv`](results/raw_timings.csv)
+and the full metrics in [`results/metrics.csv`](results/metrics.csv).
+
+### Metrics table (terminal output)
+
+```
+            n   p   T_S (s)   T_P (s)  Speedup  Effic.  Cost (s)   T_o (s)  Serial f
+------------------------------------------------------------------------------------
+    1,000,000   1    0.0108    0.0111    0.976   0.976    0.0111    0.0003         -
+    1,000,000   2    0.0108    0.0115    0.941   0.471    0.0231    0.0122    1.1246
+    1,000,000   4    0.0108    0.0128    0.851   0.213    0.0510    0.0402    1.2339
+    1,000,000   8    0.0108    0.0157    0.693   0.087    0.1252    0.1144    1.5057
+------------------------------------------------------------------------------------
+   10,000,000   1    0.1010    0.0989    1.021   1.021    0.0989   -0.0021         -
+   10,000,000   2    0.1010    0.0591    1.709   0.854    0.1183    0.0172    0.1705
+   10,000,000   4    0.1010    0.0587    1.720   0.430    0.2350    0.1340    0.4420
+   10,000,000   8    0.1010    0.0655    1.541   0.193    0.5244    0.4234    0.5986
+------------------------------------------------------------------------------------
+  100,000,000   1    0.8958    0.9370    0.956   0.956    0.9370    0.0412         -
+  100,000,000   2    0.8958    0.6237    1.436   0.718    1.2474    0.3516    0.3925
+  100,000,000   4    0.8958    0.5124    1.748   0.437    2.0497    1.1539    0.4294
+  100,000,000   8    0.8958    0.5767    1.553   0.194    4.6132    3.7175    0.5929
+```
+
+Columns: Speedup S = T_S / T_P, Efficiency E = S / p, Cost C = p · T_P,
+Total overhead T_o = p · T_P − T_S, Serial f = Karp–Flatt serial fraction
+(1/S − 1/p) / (1 − 1/p), which is undefined at p = 1.
+
+### Bonus: problem size needed to keep E ≥ 0.6 (terminal output)
+
+```
+Bonus: problem size needed to keep E >= 0.6 as p doubles
+  model: T_S = a*n, T_o = c_p + d_p*n, need n >= c_p / ((1/E - 1)*a - d_p)
+  a = 9.970e-09 s/sample (serial cost per sample)
+    p   c_p (s)  d_p (s/sample)  E_inf     n needed for E>=0.6  measured E at n = 1e6 / 1e7 / 1e8
+    2    0.0099       2.137e-09   0.82                2.20e+06  0.47 / 0.85 / 0.72
+    4    0.0292       1.088e-08   0.48             unreachable  0.21 / 0.43 / 0.44
+        p 2 -> 4: E_inf = 0.48 < 0.6, so no problem size keeps E >= 0.6
+    8    0.0788       3.547e-08   0.22             unreachable  0.09 / 0.19 / 0.19
+        p 4 -> 8: E_inf = 0.22 < 0.6, so no problem size keeps E >= 0.6
+  Note: this machine has 2 physical cores (4 hardware threads). Beyond p = 2, workers share cores,
+  so the per-sample overhead d_p grows with p and caps efficiency no matter how large n is.
+```
+
+### Figures
+
+#### (i) Execution time vs. p
+
+![Execution time vs number of workers, one line per n](figures/time_vs_p.png)
+
+#### (ii) Speedup vs. p
+
+![Speedup vs number of workers with the ideal linear speedup line](figures/speedup_vs_p.png)
+
+#### (iii) Efficiency vs. p
+
+![Efficiency vs number of workers, one line per n](figures/efficiency_vs_p.png)
+
+#### (iv) Total overhead vs. p
+
+![Total overhead vs number of workers, one line per n](figures/overhead_vs_p.png)
+
+#### (v) Dashboard
+
+![Dashboard with all four plots as subplots](figures/dashboard.png)
